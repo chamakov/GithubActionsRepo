@@ -1,0 +1,67 @@
+name: 🚀 Optimized CI Pipeline
+
+# TRUCO 3: PATH FILTERS
+# Solo ejecutamos el workflow si hay cambios reales en código,
+# ignorando documentación o archivos markdown para ahorrar minutos.
+on:
+  push:
+    branches: [ "main" ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  pull_request:
+    branches: [ "main" ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+
+# TRUCO 1: CONCURRENCY GROUPS
+# Si subes un nuevo commit a una PR abierta mientras la anterior
+# se está ejecutando, GitHub cancelará la vieja automáticamente.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-test:
+    name: 🏗️ Build & Test
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # TRUCO 2: CACHING (Método Moderno)
+      # actions/setup-node ahora incluye caché nativo. 
+      # Es más limpio que usar actions/cache manualmente, pero hace lo mismo:
+      # guarda tus node_modules para no descargarlos siempre.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        # 'npm ci' es más rápido y seguro que 'npm install' para CI
+        run: npm ci
+
+      # TRUCO 5: LINTING
+      # Fallamos rápido. Si el código está mal formateado, 
+      # no perdemos tiempo intentando construirlo o testearlo.
+      - name: Lint Code
+        run: npm run lint
+
+      - name: Run Tests
+        run: npm test
+
+  # TRUCO 4: REUSABLE WORKFLOWS (Ejemplo conceptual)
+  # Imaginemos que el deploy es complejo y lo usas en muchos repos.
+  # Aquí llamamos a un workflow centralizado.
+  deploy-production:
+    needs: validate-and-test
+    if: github.ref == 'refs/heads/main'
+    # Llamada a un workflow reutilizable externo u interno
+    uses: ./.github/workflows/deploy-template.yml 
+    with:
+      environment: production
+    secrets: inherit
